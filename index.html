@@ -1,0 +1,723 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>품사 레이싱 게임</title>
+    <style>
+        :root {
+            --primary: #4F46E5;
+            --success: #10B981;
+            --danger: #EF4444;
+            --bg: #F3F4F6;
+            --text: #1F2937;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            user-select: none;
+        }
+
+        body {
+            background-color: #374151;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        #game-container {
+            position: relative;
+            width: 100%;
+            max-width: 450px;
+            height: 100%;
+            max-height: 800px;
+            background-color: var(--bg);
+            box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+            overflow: hidden;
+        }
+
+        /* UI Overlays */
+        .screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            background-color: rgba(255, 255, 255, 0.95);
+            z-index: 100;
+            padding: 20px;
+            text-align: center;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        h1 {
+            font-size: 2rem;
+            color: var(--primary);
+            margin-bottom: 10px;
+            word-break: keep-all;
+        }
+
+        p {
+            font-size: 1.1rem;
+            color: var(--text);
+            margin-bottom: 20px;
+            line-height: 1.5;
+            word-break: keep-all;
+        }
+
+        button {
+            background-color: var(--primary);
+            color: white;
+            border: none;
+            padding: 15px 40px;
+            font-size: 1.2rem;
+            font-weight: bold;
+            border-radius: 50px;
+            cursor: pointer;
+            transition: transform 0.1s, background-color 0.2s;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+
+        button:active {
+            transform: scale(0.95);
+        }
+
+        button:hover {
+            background-color: #4338CA;
+        }
+
+        /* HUD (Heads Up Display) */
+        #hud {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            padding: 15px;
+            z-index: 10;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            pointer-events: none;
+        }
+
+        #stats-bar {
+            width: 100%;
+            display: flex;
+            justify-content: space-between;
+            font-weight: bold;
+            color: white;
+            text-shadow: 1px 1px 2px rgba(0,0,0,0.8);
+            margin-bottom: 10px;
+            font-size: 1.1rem;
+        }
+
+        #word-display-container {
+            background-color: rgba(255, 255, 255, 0.95);
+            padding: 15px 30px;
+            border-radius: 20px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.2);
+            text-align: center;
+            border: 3px solid var(--primary);
+        }
+
+        #word-target {
+            font-size: 2.2rem;
+            font-weight: 900;
+            color: var(--text);
+            letter-spacing: 2px;
+        }
+        
+        #word-target u {
+            color: var(--danger);
+            text-decoration-thickness: 3px;
+            text-underline-offset: 4px;
+        }
+
+        /* Canvas */
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Popup */
+        #popup-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.6);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 50;
+        }
+
+        .popup-box {
+            background-color: white;
+            padding: 25px;
+            border-radius: 15px;
+            width: 85%;
+            text-align: center;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+            animation: popIn 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        @keyframes popIn {
+            0% { transform: scale(0.8); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+
+        .popup-title {
+            font-size: 1.5rem;
+            font-weight: bold;
+            color: var(--danger);
+            margin-bottom: 10px;
+        }
+
+        .popup-desc {
+            font-size: 1.1rem;
+            margin-bottom: 15px;
+            color: var(--text);
+            line-height: 1.4;
+            word-break: keep-all;
+        }
+
+        .popup-tip {
+            background-color: #FEF3C7;
+            color: #92400E;
+            padding: 10px;
+            border-radius: 8px;
+            font-size: 0.95rem;
+            margin-bottom: 20px;
+            text-align: left;
+            word-break: keep-all;
+        }
+
+        /* Controls Tip */
+        #controls-tip {
+            position: absolute;
+            bottom: 20px;
+            width: 100%;
+            text-align: center;
+            color: rgba(255,255,255,0.7);
+            font-size: 0.9rem;
+            pointer-events: none;
+            z-index: 5;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <!-- Start Screen -->
+    <div id="start-screen" class="screen">
+        <h1>🏎️ 우리말 품사 레이싱</h1>
+        <p>트랙을 달리며 제시된 단어에 알맞은 <b>품사 박스</b>를 획득하세요!</p>
+        <div style="text-align: left; margin-bottom: 20px; background: #f3f4f6; padding: 15px; border-radius: 10px;">
+            <small>
+                • <b>조작:</b> 화면 좌/우 터치 또는 ⬅️ ➡️ 방향키<br>
+                • <b>정답:</b> 가속 효과 🚀<br>
+                • <b>오답:</b> 감속 및 힌트 제공 🐢<br>
+                • 총 15문제 (난이도 3단계)
+            </small>
+        </div>
+        <button onclick="startGame()">게임 시작</button>
+    </div>
+
+    <!-- HUD -->
+    <div id="hud" class="hidden">
+        <div id="stats-bar">
+            <span id="level-ui">Level 1</span>
+            <span id="progress-ui">1 / 15</span>
+        </div>
+        <div id="word-display-container">
+            <div id="word-target">단어</div>
+        </div>
+    </div>
+
+    <!-- Game Canvas -->
+    <canvas id="gameCanvas" width="450" height="800"></canvas>
+    <div id="controls-tip" class="hidden">화면 좌/우를 터치하여 이동하세요</div>
+
+    <!-- Explanation Popup -->
+    <div id="popup-overlay" class="hidden">
+        <div class="popup-box">
+            <div class="popup-title">앗! 오답입니다 💥</div>
+            <div class="popup-desc" id="popup-desc">설명</div>
+            <div class="popup-tip hidden" id="popup-tip">팁</div>
+            <button onclick="resumeGame()" style="background-color: var(--danger);">다시 도전</button>
+        </div>
+    </div>
+
+    <!-- End Screen -->
+    <div id="end-screen" class="screen hidden">
+        <h1>🏁 레이스 완료!</h1>
+        <p style="font-size: 1.2rem; margin: 10px 0;">
+            <b>정답률:</b> <span id="result-accuracy" style="color: var(--primary); font-size:1.5rem;">100</span>%<br>
+            <b>소요 시간:</b> <span id="result-time" style="color: var(--primary); font-size:1.5rem;">0</span>초
+        </p>
+        <p id="result-message" style="margin-bottom: 30px; font-weight: bold;"></p>
+        <button onclick="location.reload()">처음부터 다시하기</button>
+    </div>
+</div>
+
+<script>
+    // --- 데이터 정의 ---
+    const wordsData = {
+        "명사": ["학교", "친구", "책상", "하늘", "사랑", "나무", "가족", "바다"],
+        "대명사": ["나", "너", "우리", "그것", "이것", "저것", "여기", "누구"],
+        "수사": ["하나", "둘째", "셋", "다섯", "첫째", "열", "둘", "넷째"],
+        "동사": ["먹다", "뛰다", "웃다", "읽다", "자다", "걷다", "만들다", "노래하다"],
+        "형용사": ["예쁘다", "크다", "즐겁다", "어둡다", "시원하다", "착하다", "무겁다", "조용하다"],
+        "관형사": ["새", "헌", "이", "그", "저", "모든", "어느", "옛"],
+        "부사": ["매우", "빨리", "천천히", "항상", "다시", "잘", "별로", "자주"],
+        "조사": ["책상<u>에서</u>", "친구<u>와</u>", "학교<u>는</u>", "나무<u>가</u>", "하늘<u>을</u>", "사랑<u>이</u>", "바다<u>로</u>", "가족<u>에게</u>"],
+        "감탄사": ["아", "어머", "야", "앗", "오호", "저런", "아이고", "만세"]
+    };
+
+    const explanationsData = {
+        "명사": { desc: "<b>명사</b>는 사람, 사물, 장소 등의 <b>이름</b>을 나타내는 말입니다." },
+        "대명사": { desc: "<b>대명사</b>는 명사를 대신하여 가리키는 말입니다." },
+        "수사": { desc: "<b>수사</b>는 사물의 <b>수량</b>이나 <b>순서</b>를 나타내는 말입니다." },
+        "동사": { desc: "<b>동사</b>는 사람이나 사물의 <b>움직임(동작)</b>을 나타내는 말입니다.", tip: "💡 <b>팁:</b> 기본형에 '-는다/ㄴ다'를 붙여서 말이 자연스러우면 동사입니다! (예: 먹는다(O), 뛴다(O))" },
+        "형용사": { desc: "<b>형용사</b>는 사람이나 사물의 <b>상태나 성질</b>을 나타내는 말입니다.", tip: "💡 <b>팁:</b> 동사와 달리 '-는다/ㄴ다'를 붙이면 어색합니다. (예: 예쁜다(X)) 관형사와 헷갈리지 마세요! 형용사는 문장에서 서술어로 쓰이며 기본형이 '-다'로 끝납니다." },
+        "관형사": { desc: "<b>관형사</b>는 체언(명사, 대명사, 수사) 앞에서 그 뜻을 꾸며주는 말입니다.", tip: "💡 <b>팁:</b> 형용사와 달리 형태가 변하지 않고(활용X), '-다'로 끝나지 않아요! (예: '새 옷', '이 책')" },
+        "부사": { desc: "<b>부사</b>는 주로 용언(동사, 형용사) 앞에서 그 뜻을 꾸며주는 말입니다." },
+        "조사": { desc: "<b>조사</b>는 체언 뒤에 붙어 다른 말과의 문법적 관계를 나타내거나 특별한 뜻을 더해주는 말입니다." },
+        "감탄사": { desc: "<b>감탄사</b>는 말하는 이의 놀람, 느낌, 부름, 대답 등을 나타내는 독립적인 말입니다." }
+    };
+
+    const allPoomsa = Object.keys(wordsData);
+
+    // --- 게임 상태 변수 ---
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    let state = {
+        isPlaying: false,
+        isPaused: false,
+        questions: [],
+        currentQIndex: 0,
+        attempts: 0,
+        correctCount: 0,
+        startTime: 0,
+        
+        car: { x: 225, y: 680, width: 50, height: 80, targetX: 225 },
+        boxes: [],
+        roadOffset: 0,
+        
+        baseSpeed: 4,
+        speed: 4,
+        targetSpeed: 4,
+        
+        feedbackText: "",
+        feedbackTimer: 0,
+        feedbackColor: ""
+    };
+
+    // --- 질문 생성 로직 ---
+    function shuffleArray(array) {
+        return array.slice().sort(() => Math.random() - 0.5);
+    }
+
+    function generateQuestions() {
+        let qs = [];
+        
+        // 1단계: 명사, 동사, 형용사 (5문제)
+        const lvl1Pool = ["명사", "동사", "형용사"];
+        for(let i=0; i<5; i++) {
+            let targetPoomsa = lvl1Pool[Math.floor(Math.random() * lvl1Pool.length)];
+            // 골고루 나오게 하기 위해 약간의 보정 (선택적)
+            if(i < 3) targetPoomsa = lvl1Pool[i]; 
+            
+            let word = shuffleArray(wordsData[targetPoomsa])[0];
+            qs.push({ level: 1, poomsa: targetPoomsa, word: word, options: lvl1Pool });
+        }
+
+        // 2단계: 대명사, 수사, 부사 (5문제)
+        const lvl2Pool = ["대명사", "수사", "부사"];
+        for(let i=0; i<5; i++) {
+            let targetPoomsa = lvl2Pool[Math.floor(Math.random() * lvl2Pool.length)];
+            if(i < 3) targetPoomsa = lvl2Pool[i];
+            
+            let word = shuffleArray(wordsData[targetPoomsa])[0];
+            qs.push({ level: 2, poomsa: targetPoomsa, word: word, options: lvl2Pool });
+        }
+
+        // 3단계: 관형사, 조사, 감탄사 중심 혼합 (5문제)
+        const lvl3TargetPool = ["관형사", "조사", "감탄사"];
+        for(let i=0; i<5; i++) {
+            let targetPoomsa;
+            if (i < 3) {
+                targetPoomsa = lvl3TargetPool[i]; // 관, 조, 감 하나씩 보장
+            } else {
+                targetPoomsa = allPoomsa[Math.floor(Math.random() * allPoomsa.length)]; // 나머지 2개는 전체 랜덤
+            }
+            
+            let word = shuffleArray(wordsData[targetPoomsa])[0];
+            
+            // 보기는 정답 + 오답 2개 (전체 중 랜덤)
+            let options = [targetPoomsa];
+            let shuffledAll = shuffleArray(allPoomsa);
+            for(let p of shuffledAll) {
+                if(options.length < 3 && !options.includes(p)) {
+                    options.push(p);
+                }
+            }
+            qs.push({ level: 3, poomsa: targetPoomsa, word: word, options: shuffleArray(options) });
+        }
+
+        // 각 단계별 문제 섞기
+        let finalQs = [
+            ...shuffleArray(qs.slice(0,5)),
+            ...shuffleArray(qs.slice(5,10)),
+            ...shuffleArray(qs.slice(10,15))
+        ];
+        
+        return finalQs;
+    }
+
+    // --- 게임 제어 함수 ---
+    function startGame() {
+        document.getElementById('start-screen').classList.add('hidden');
+        document.getElementById('hud').classList.remove('hidden');
+        document.getElementById('controls-tip').classList.remove('hidden');
+        
+        state.questions = generateQuestions();
+        state.currentQIndex = 0;
+        state.attempts = 0;
+        state.correctCount = 0;
+        state.startTime = Date.now();
+        state.isPlaying = true;
+        state.isPaused = false;
+        
+        state.car.x = canvas.width / 2;
+        state.car.targetX = canvas.width / 2;
+        
+        loadQuestion();
+        requestAnimationFrame(gameLoop);
+    }
+
+    function loadQuestion() {
+        const q = state.questions[state.currentQIndex];
+        
+        // UI 업데이트
+        document.getElementById('level-ui').innerText = `Level ${q.level}`;
+        document.getElementById('progress-ui').innerText = `${state.currentQIndex + 1} / 15`;
+        document.getElementById('word-target').innerHTML = q.word;
+
+        // 아이템 박스 스폰 (3개 레인)
+        const laneWidth = canvas.width / 3;
+        const shuffledOptions = shuffleArray([...q.options]); // 보기 섞기
+        
+        state.boxes = [];
+        for(let i=0; i<3; i++) {
+            state.boxes.push({
+                x: i * laneWidth + (laneWidth - 100) / 2, // 중앙 정렬 (박스 너비 100)
+                y: -150 - (Math.random() * 50), // 화면 밖 위에서 생성
+                width: 100,
+                height: 100,
+                text: shuffledOptions[i],
+                isCorrect: shuffledOptions[i] === q.poomsa,
+                active: true
+            });
+        }
+    }
+
+    function spawnNextQuestion() {
+        state.currentQIndex++;
+        if (state.currentQIndex >= state.questions.length) {
+            endGame();
+        } else {
+            loadQuestion();
+        }
+    }
+
+    // --- 충돌 및 판정 ---
+    function checkCollisions() {
+        const car = state.car;
+        // 충돌 영역을 살짝 작게 (관대하게)
+        const carBox = { x: car.x - 20, y: car.y - 30, w: 40, h: 60 };
+
+        for(let box of state.boxes) {
+            if(!box.active) continue;
+
+            const boxBox = { x: box.x, y: box.y, w: box.width, h: box.height };
+
+            // AABB 충돌 체크
+            if (carBox.x < boxBox.x + boxBox.w &&
+                carBox.x + carBox.w > boxBox.x &&
+                carBox.y < boxBox.y + boxBox.h &&
+                carBox.y + carBox.h > boxBox.y) {
+                
+                handleHit(box);
+                return; // 한 프레임에 하나만 충돌
+            }
+        }
+        
+        // 박스를 놓치고 지나간 경우 (화면 아래로 사라짐)
+        if (state.boxes.length > 0 && state.boxes[0].y > canvas.height) {
+            // 패널티 없이 같은 문제 다시 스폰
+            loadQuestion();
+        }
+    }
+
+    function handleHit(box) {
+        box.active = false;
+        state.attempts++;
+
+        if (box.isCorrect) {
+            // 정답 처리
+            state.correctCount++;
+            state.feedbackText = "정답! 🚀 가속!";
+            state.feedbackColor = "var(--success)";
+            state.feedbackTimer = 60; // 60프레임 동안 표시
+            
+            state.targetSpeed = 12; // 가속 효과
+            
+            // 모든 박스 비활성화
+            state.boxes.forEach(b => b.active = false);
+            
+            // 짧은 지연 후 다음 문제
+            setTimeout(() => {
+                if(state.isPlaying) {
+                    state.targetSpeed = state.baseSpeed;
+                    spawnNextQuestion();
+                }
+            }, 500);
+
+        } else {
+            // 오답 처리
+            state.targetSpeed = 0;
+            state.speed = 0;
+            state.isPaused = true;
+            
+            const q = state.questions[state.currentQIndex];
+            const answerPoomsa = q.poomsa;
+            const exp = explanationsData[answerPoomsa];
+
+            document.getElementById('popup-desc').innerHTML = `제시된 단어는 <b>[${answerPoomsa}]</b> 입니다.<br><br>${exp.desc}`;
+            
+            const tipEl = document.getElementById('popup-tip');
+            if(exp.tip) {
+                tipEl.innerHTML = exp.tip;
+                tipEl.classList.remove('hidden');
+            } else {
+                tipEl.classList.add('hidden');
+            }
+
+            document.getElementById('popup-overlay').classList.remove('hidden');
+        }
+    }
+
+    function resumeGame() {
+        document.getElementById('popup-overlay').classList.add('hidden');
+        state.isPaused = false;
+        state.targetSpeed = state.baseSpeed;
+        
+        // 박스를 위로 올려서 다시 도전하게 함
+        loadQuestion(); 
+    }
+
+    function endGame() {
+        state.isPlaying = false;
+        document.getElementById('hud').classList.add('hidden');
+        document.getElementById('controls-tip').classList.add('hidden');
+        document.getElementById('end-screen').classList.remove('hidden');
+
+        const endTime = Date.now();
+        const timeTaken = Math.floor((endTime - state.startTime) / 1000);
+        const accuracy = Math.round((state.correctCount / state.attempts) * 100) || 0;
+
+        document.getElementById('result-time').innerText = timeTaken;
+        document.getElementById('result-accuracy').innerText = accuracy;
+
+        let msg = "";
+        if (accuracy >= 90) msg = "완벽해요! 품사 마스터! 🎉";
+        else if (accuracy >= 70) msg = "참 잘했어요! 조금만 더 연습해볼까요? 😊";
+        else msg = "포기하지 마세요! 설명을 읽고 다시 도전해보세요! 💪";
+        
+        document.getElementById('result-message').innerText = msg;
+    }
+
+    // --- 그리기 함수 ---
+    function drawRoad() {
+        // 배경
+        ctx.fillStyle = "#4B5563"; // 아스팔트 색상
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // 차선 그리기
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.7)";
+        ctx.lineWidth = 6;
+        ctx.setLineDash([30, 40]);
+        ctx.lineDashOffset = -state.roadOffset;
+
+        ctx.beginPath();
+        ctx.moveTo(canvas.width / 3, 0);
+        ctx.lineTo(canvas.width / 3, canvas.height);
+        ctx.moveTo((canvas.width / 3) * 2, 0);
+        ctx.lineTo((canvas.width / 3) * 2, canvas.height);
+        ctx.stroke();
+        
+        // 길 가장자리
+        ctx.lineWidth = 10;
+        ctx.setLineDash([]);
+        ctx.strokeStyle = "#9CA3AF";
+        ctx.beginPath();
+        ctx.moveTo(5, 0); ctx.lineTo(5, canvas.height);
+        ctx.moveTo(canvas.width-5, 0); ctx.lineTo(canvas.width-5, canvas.height);
+        ctx.stroke();
+    }
+
+    function drawCar() {
+        ctx.font = "50px Arial";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        // 레이싱카 이모지 중앙에 그리기
+        ctx.fillText("🏎️", state.car.x, state.car.y);
+        
+        // 부스터 효과
+        if (state.speed > state.baseSpeed + 2 && !state.isPaused) {
+            ctx.font = "30px Arial";
+            ctx.fillText("🔥", state.car.x, state.car.y + 40);
+        }
+    }
+
+    function drawBoxes() {
+        state.boxes.forEach(box => {
+            if (!box.active) return;
+
+            // 박스 그림자
+            ctx.fillStyle = "rgba(0,0,0,0.3)";
+            ctx.beginPath();
+            ctx.roundRect(box.x + 5, box.y + 5, box.width, box.height, 15);
+            ctx.fill();
+
+            // 박스 배경 (그라데이션)
+            let gradient = ctx.createLinearGradient(box.x, box.y, box.x, box.y + box.height);
+            gradient.addColorStop(0, "#FEF08A"); // 노란색 계열 아이템 박스 느낌
+            gradient.addColorStop(1, "#EAB308");
+            
+            ctx.fillStyle = gradient;
+            ctx.beginPath();
+            ctx.roundRect(box.x, box.y, box.width, box.height, 15);
+            ctx.fill();
+            
+            // 박스 테두리
+            ctx.strokeStyle = "#CA8A04";
+            ctx.lineWidth = 4;
+            ctx.stroke();
+
+            // 품사 텍스트
+            ctx.fillStyle = "#1F2937";
+            ctx.font = "bold 22px Pretendard, sans-serif";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText(box.text, box.x + box.width / 2, box.y + box.height / 2);
+        });
+    }
+    
+    function drawFeedback() {
+        if (state.feedbackTimer > 0) {
+            ctx.fillStyle = state.feedbackColor;
+            ctx.font = "bold 36px Pretendard, sans-serif";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            // 차 위에 텍스트 표시
+            ctx.fillText(state.feedbackText, state.car.x, state.car.y - 70);
+            state.feedbackTimer--;
+        }
+    }
+
+    // --- 메인 루프 ---
+    function gameLoop() {
+        if (!state.isPlaying) return;
+
+        if (!state.isPaused) {
+            // 속도 부드럽게 조정
+            state.speed += (state.targetSpeed - state.speed) * 0.1;
+            
+            // 도로 스크롤
+            state.roadOffset += state.speed;
+            if (state.roadOffset > 70) state.roadOffset = 0;
+
+            // 자동차 이동 (부드러운 좌우 이동)
+            state.car.x += (state.car.targetX - state.car.x) * 0.15;
+            
+            // 화면 밖으로 나가지 않게 제한
+            state.car.x = Math.max(40, Math.min(canvas.width - 40, state.car.x));
+
+            // 박스 이동
+            state.boxes.forEach(box => {
+                box.y += state.speed;
+            });
+
+            checkCollisions();
+        }
+
+        // 렌더링
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        drawRoad();
+        drawBoxes();
+        drawCar();
+        drawFeedback();
+
+        requestAnimationFrame(gameLoop);
+    }
+
+    // --- 입력 처리 ---
+    // 1. 키보드
+    window.addEventListener('keydown', (e) => {
+        if (state.isPaused || !state.isPlaying) return;
+        const moveAmount = canvas.width / 3;
+        
+        if (e.key === 'ArrowLeft') {
+            state.car.targetX = Math.max(state.car.targetX - moveAmount, canvas.width/6);
+        } else if (e.key === 'ArrowRight') {
+            state.car.targetX = Math.min(state.car.targetX + moveAmount, canvas.width - canvas.width/6);
+        }
+    });
+
+    // 2. 터치 및 마우스 (화면 좌/우 클릭)
+    function handleTouch(x) {
+        if (state.isPaused || !state.isPlaying) return;
+        const moveAmount = canvas.width / 3;
+        
+        // 화면의 왼쪽/오른쪽 터치 시 해당 방향으로 한 칸씩 이동
+        if (x < canvas.offsetWidth / 2) {
+            state.car.targetX = Math.max(state.car.targetX - moveAmount, canvas.width/6);
+        } else {
+            state.car.targetX = Math.min(state.car.targetX + moveAmount, canvas.width - canvas.width/6);
+        }
+    }
+
+    canvas.addEventListener('mousedown', (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        handleTouch(x);
+    });
+
+    canvas.addEventListener('touchstart', (e) => {
+        e.preventDefault(); // 스크롤 방지
+        const rect = canvas.getBoundingClientRect();
+        const x = e.touches[0].clientX - rect.left;
+        handleTouch(x);
+    }, { passive: false });
+
+</script>
+</body>
+</html>
